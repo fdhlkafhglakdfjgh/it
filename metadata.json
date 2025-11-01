@@ -1,0 +1,5 @@
+{
+  "name": "GitHub Project Analyzer",
+  "description": "An intelligent web application that uses the Gemini API to provide a high-level analysis of GitHub repositories. Enter a repository URL to receive insights on its summary, technology stack, architecture, and more.",
+  "requestFramePermissions": []
+}
