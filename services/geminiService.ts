@@ -1,13 +1,7 @@
+
 import { GoogleGenAI, Type } from "@google/genai";
 import { AnalysisResult, CommercialAdvocateAnalysis, RiskAnalystAnalysis, LeadArchitectAnalysis } from '../types';
 
-const API_KEY = process.env.API_KEY;
-
-if (!API_KEY) {
-    throw new Error("API_KEY environment variable not set");
-}
-
-const ai = new GoogleGenAI({ apiKey: API_KEY });
 const model = "gemini-2.5-pro"; // Use a powerful model for nuanced analysis
 
 // --- Schemas for Each Expert ---
@@ -87,7 +81,7 @@ const leadArchitectSchema = {
 
 // --- API Call Functions ---
 
-const callExpert = async (prompt: string, schema: object) => {
+const callExpert = async (ai: GoogleGenAI, prompt: string, schema: object) => {
     const response = await ai.models.generateContent({
         model: model,
         contents: prompt,
@@ -100,15 +94,20 @@ const callExpert = async (prompt: string, schema: object) => {
     return JSON.parse(response.text.trim());
 };
 
-export const performExpertAnalysis = async (repoUrl: string): Promise<AnalysisResult> => {
+export const performExpertAnalysis = async (repoUrl: string, apiKey: string): Promise<AnalysisResult> => {
+    if (!apiKey) {
+        throw new Error("Google Gemini API Key is missing. Please provide it to continue.");
+    }
+    const ai = new GoogleGenAI({ apiKey });
+
     try {
         // --- Step 1 & 2: Parallel Analysis by Advocate and Analyst ---
         const commercialPrompt = `You are an expert in software commercialization. Analyze the GitHub repository at ${repoUrl}. Focus ONLY on its strengths and business potential. Ignore all weaknesses.`;
         const riskPrompt = `You are an expert in software risk and compliance. Analyze the GitHub repository at ${repoUrl}. Focus ONLY on its weaknesses, security flaws, technical debt, and license risks for commercial use. Ignore all strengths.`;
 
         const [commercialResult, riskResult] = await Promise.all([
-            callExpert(commercialPrompt, commercialAdvocateSchema) as Promise<CommercialAdvocateAnalysis>,
-            callExpert(riskPrompt, riskAnalystSchema) as Promise<RiskAnalystAnalysis>
+            callExpert(ai, commercialPrompt, commercialAdvocateSchema) as Promise<CommercialAdvocateAnalysis>,
+            callExpert(ai, riskPrompt, riskAnalystSchema) as Promise<RiskAnalystAnalysis>
         ]);
 
         // --- Step 3: Synthesis by Lead Architect ---
@@ -125,7 +124,7 @@ export const performExpertAnalysis = async (repoUrl: string): Promise<AnalysisRe
             Your task is to synthesize these reports into a single, balanced, and actionable conclusion. Provide a final verdict and a concrete path forward. Do not simply repeat the points; integrate them into a coherent strategy.
         `;
 
-        const architectResult = await callExpert(architectPrompt, leadArchitectSchema) as LeadArchitectAnalysis;
+        const architectResult = await callExpert(ai, architectPrompt, leadArchitectSchema) as LeadArchitectAnalysis;
         
         return {
             commercial_advocate: commercialResult,
@@ -135,8 +134,8 @@ export const performExpertAnalysis = async (repoUrl: string): Promise<AnalysisRe
 
     } catch (error) {
         console.error("Error during multi-expert analysis:", error);
-        if (error instanceof Error && error.message.includes('API key not valid')) {
-             throw new Error("Invalid API Key. Please check your configuration.");
+        if (error instanceof Error && (error.message.includes('API key not valid') || error.message.includes('[400]'))) {
+             throw new Error("API key not valid. Please check your key and try again.");
         }
         throw new Error("The AI model committee failed to reach a consensus. Please try again.");
     }
